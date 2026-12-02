@@ -1,0 +1,12 @@
+# What the detector needs on the device. TensorFlow 2.21.0 is the version the
+# model was trained with. tensorflow-hub is only needed if there's no
+# yamnet_full_model/ folder to load YAMNet from.
+# After it works on the Pi, record the exact versions:
+#   pip freeze > requirements-pi-lock.txt
+numpy
+scipy
+sounddevice
+h5py
+tensorflow==2.21.0
+tensorflow-hub
+setuptools<82
