@@ -1,5 +1,7 @@
 # TheraPhono: misophonia trigger sound detector
 
+**Update, December 2026:** the 90% version that runs on the glasses is in this repo too. To put it on the Raspberry Pi, see [START_HERE.md](START_HERE.md). To retrain it, see [HOW_TO_RETRAIN.md](HOW_TO_RETRAIN.md). The rest of this page describes the original experiment (65.5%), which is still here as the starting point.
+
 TheraPhono is a wearable that listens for a misophonia trigger sound and shows a matching harmless video (a PAVS). This repo is the sound detector. It labels each one-second piece of audio as one of five trigger sounds, speech, or other.
 
 It uses Google's YAMNet to turn audio into numbers, then trains a small classifier on those numbers. That's transfer learning. The script is called `fine_tune_yamnet.py`, but YAMNet itself is never changed.
