@@ -41,9 +41,13 @@ Each printed line ends with how many milliseconds that decision took. **The typi
 
 ## How it decides
 
-- Every 0.24 s it scores the last 0.975 s of audio (YAMNet in TFLite, then the classifier in numpy).
+- Every 0.24 s it scores the last 0.975 s of audio in two steps (version 4):
+  - Step 1, "is it a trigger at all?": `yamnet_lora.tflite` (YAMNet post-trained with LoRA) + `trigger_head.npz`.
+  - Step 2, "which trigger?": `yamnet_embed.tflite` + `head.npz`, the unchanged version 3 files.
+  - A trigger is heard when step 1's trigger scores add up to at least `trigger_threshold` (0.2).
+  - That's two YAMNet runs per decision instead of one. On the cloud test computer it went from 2 to 3 ms to 3 to 4 ms; on a Pi 4 it should still be far under the 240 ms between decisions. Check the ms number `start.sh` prints.
 - The steady answer is the average over the last ~2.9 s.
-- Quick start: if nothing is showing and one score is at least 0.8, the video starts right away.
+- Quick start: if nothing is showing and one guess's trigger scores add up to at least 0.8, the video starts right away.
 - Loudness check: a video only starts if the sound is at least 10 dB above the room's background over the last 10 s.
 - Once a video is showing, the average keeps it, switches it, or stops it after 2 s with no trigger.
 - One mpv window stays open the whole time; switching is a single IPC command (about 30 to 50 ms on the test computer). Between triggers it shows black.
@@ -60,6 +64,8 @@ Each printed line ends with how many milliseconds that decision took. **The typi
 | `hold_sec` | 2.0 | Seconds without a trigger before the video stops |
 | `active_triggers` | all five | The wearer's own trigger list |
 | `mic_gain_db` | set by --calibrate | Mic volume adjustment |
+| `trigger_threshold` | 0.2 | Version 4's sensitivity. Higher (0.3) means fewer false alarms but more missed triggers; lower (0.15) the reverse. Table in `MODEL_INFO.txt` |
+| `two_step` | true | Set to false to go back to version 3 (one step) |
 
 The quick-start and loudness numbers were picked by replaying the test recordings, so check them on new recordings before calling them final.
 
@@ -71,4 +77,4 @@ The quick-start and loudness numbers were picked by replaying the test recording
 
 ## Updating the model
 
-Retrain on a laptop (`HOW_TO_RETRAIN.md`), then copy the new `device_model` folder over `~/TheraPhono/device_model`. `check.py` will say the files differ from version 3; that's expected for a new model, and the replay accuracy is the number to look at.
+Retrain on a laptop (`HOW_TO_RETRAIN.md`), then copy the new `device_model` folder over `~/TheraPhono/device_model`. `check.py` will say the files differ from version 4; that's expected for a new model, and the replay accuracy is the number to look at.

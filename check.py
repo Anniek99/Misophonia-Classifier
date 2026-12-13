@@ -1,5 +1,5 @@
 """
-check.py  --  makes sure TheraPhono is installed right and is the 90% version.
+check.py  --  makes sure TheraPhono is installed right and is version 4 (the robust 90%+ version).
 
 Run it after installing (on the Pi or any computer):
     .venv/bin/python check.py           quick test with the 6 OVS test videos' sound
@@ -22,8 +22,11 @@ sys.path.insert(0, HERE)
 import detect_live as DL      # noqa: E402
 import run_test as RT         # noqa: E402
 
-# The version 3 model (91.5% on the OVS test videos). See device_model/MODEL_INFO.txt.
+# Version 4: version 3's files (still used for "which trigger?") plus the LoRA "is it a trigger?"
+# files. See device_model/MODEL_INFO.txt.
 EXPECTED = {
+    "yamnet_lora.tflite": "61c14f6cc5a11cec8c9d4956eeeb0f7a4e91ff89f6f9abb2c1022a7649a2d7b3",
+    "trigger_head.npz": "af101b90746fb4c324e20b1fd319dd6fb05539e9eb6061b31f0a7cc4deb5b486",
     "head.npz": "b4a4e3ed493452e69b48eaa51fdacbd3552016bb4979b4e87ee6ae97d95e70a3",
     "yamnet_embed.tflite": "d1f8953512fab00db79faad87b08136e257506208ab891ea72b61d2881fb1e18",
     "classes.txt": "51d8e71a50426e8ce40c988741bb257e64ade482823248c2b446b938aaa1bc81",
@@ -56,7 +59,7 @@ def replay(det, path, truth):
         ms.append((time.perf_counter() - start) * 1000)
         prev = end
         n += 1
-        heard += det.classes[int(avg.argmax())] == truth
+        heard += det.classes[det.decide(avg)] == truth
         shown += label == truth
     return heard, shown, n, ms
 
@@ -73,10 +76,10 @@ def main():
             problems.append(f"device_model/{name} is missing")
             print(f"   {name:<22} MISSING")
         elif sha256(path) != want:
-            problems.append(f"device_model/{name} is not the version 3 file")
-            print(f"   {name:<22} different from version 3")
+            problems.append(f"device_model/{name} is not the version 4 file")
+            print(f"   {name:<22} different from version 4")
         else:
-            print(f"   {name:<22} OK (version 3, the 90% model)")
+            print(f"   {name:<22} OK (version 4)")
 
     # 2. Is the software there?
     print("\n2. Software")
@@ -84,6 +87,11 @@ def main():
         det = DL.Detector()
         runtime = type(det.it).__module__.split(".")[0]
         print(f"   sound model runtime    OK ({runtime})")
+        if det.two_step:
+            print(f"   decision               two steps (version 4), trigger_threshold {det.threshold}")
+        else:
+            print("   decision               one step (version 3 only)")
+            problems.append("the version 4 files (yamnet_lora.tflite, trigger_head.npz) aren't being used")
     except Exception as e:
         print(f"   sound model runtime    PROBLEM: {e}")
         print("\nRESULT: the sound model won't load. Run 'bash install.sh' again and look for errors.")
@@ -161,7 +169,7 @@ def main():
         for p in problems:
             print(f"   - {p}")
     else:
-        print("RESULT: everything works, and this is the 90% version.")
+        print("RESULT: everything works, and this is version 4 (the robust 90%+ version).")
         print("Next: bash start.sh --no-video   (then bash start.sh for videos in the glasses)")
 
 

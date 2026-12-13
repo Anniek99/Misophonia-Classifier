@@ -1,27 +1,82 @@
-TheraPhono sound detector, version 3 (the 90% version)
-Trained: December 11, 2026
+TheraPhono sound detector, version 4 (the robust version)
+Trained: December 13, 2026
 
-How it was trained
-  YAMNet (Google's sound model, unchanged) turns each second of audio into 1024 numbers.
-  A small classifier (logistic regression) was trained on those numbers using:
-    - Annie's training clips (training_data from the data zip)
-    - 30 made-up quiet room-noise clips, labeled "other"
-    - the home recordings in my_recordings/ (chewing, pen clicking, fork scraping),
-      with their silent gaps cut out automatically
-  The device decides from about 3 seconds of sound (5 one-second guesses averaged).
+Why version 4
+  Version 3 (the 90% version) only ever learned the five trigger sounds. Its "not a trigger"
+  examples were one cafe recording, one speech file and 30 computer-made hiss clips. So when
+  it heard anything new it had to pick a trigger: played 2,000 everyday sounds, it called
+  81% of them a trigger, and in a real room it kept saying "gulping".
 
-Test results (on audio it never trained on)
-  The 6 OVS test videos:            91.5% right with 3-second decisions (70.9% with 1-second guesses)
-  Home recordings in my_test/:      93.8% right with 3-second decisions
-  Made-up quiet room noise:         0% false alarms
-  Real quiet-room recordings:       still some false starts (about 3 per minute with the loudness
-                                    check on). More everyday background recordings would fix this.
-  The old version (before December 10) got about 65% on the same OVS test.
+How version 4 decides (two steps, one microphone, same 0.975 s of sound)
+  Step 1, "is this a trigger at all?"
+    yamnet_lora.tflite + trigger_head.npz. This is YAMNet post-trained with LoRA: small
+    add-ons (18,432 numbers, rank 4) on YAMNet's last three layers (12-14), folded back
+    into its weights, so on the Pi it's an ordinary YAMNet file. Google's original 3.2
+    million numbers were never changed during training; only the add-ons and the classifier
+    learned. Trained on Annie's trigger clips plus about 3,000 clips of everyday sound it must
+    NOT react to (see "Training data" below).
+  Step 2, "which trigger?"
+    yamnet_embed.tflite + head.npz, exactly the version 3 files, unchanged.
+  A trigger is heard when step 1's trigger scores add up to at least trigger_threshold
+  (settings.json, 0.2). Higher = fewer false alarms but more missed triggers.
 
-Per sound, OVS test videos, 3-second decisions
-  chewing 94%, gulping 96%, sniffling 96%, pen clicking 96%, fork scraping 69%
+Test results, played through the glasses' own decision code (robust_v4/device_eval.py)
+                                            version 3     version 4
+  OVS test videos, heard right                 92.7%         94.6%
+  Home recordings (my_test), heard right       93.2%         92.3%
+  Nonstop everyday sounds it never trained on, each as loud as a trigger:
+    ESC-50 fold 5 (36 min, 49 kinds)
+       hears a trigger                         81%           25%
+       video showing                           94% of time   42% of time
+    Household clips (25 min: cupboards,
+    drawers, slams, keys, sink, microwave...)
+       hears a trigger                         85%           42%
+       video showing                           92% of time   56% of time
+    People talking (7.5 min, new speakers)
+       hears a trigger                         87%           3.5%
+       video showing                           99% of time   11% of time
+
+  Per sound, OVS test videos (version 4): chewing 95%, gulping 100%, fork scraping 78%,
+  pen clicking 100%, sniffling 96-98%.
+
+  The everyday tests are deliberately hard: every sound is played as loud as a trigger,
+  back to back with no quiet in between. In a real room the loudness check also helps.
+  Household sounds are the hardest because some really are close: keys and typing sound like
+  clicking, writing and scissors like scraping, gurgling like gulping.
+
+Settings tried (step 1 + step 2, robust_v4/combo.py, 3-second decisions)
+  trigger_threshold   OVS videos   everyday false alarms   household   talking
+  0.15                92.1%        26.9%                   42.3%       7.7%
+  0.20 (default)      90.9%        22.3%                   36.9%       4.3%
+  0.30                83.0%        15.6%                   27.5%       1.8%
+  The 0.2 default was picked by looking at these same OVS videos (as version 3 was), so treat
+  the OVS number as a little optimistic. my_test and the everyday tests are independent.
+
+What was tried and NOT used (the numbers are in robust_v4/README.md)
+  - A new classifier alone on frozen YAMNet: fewer false alarms, but only 72% on OVS.
+  - LoRA used for both steps: 70% on OVS. It learned Annie's few gulping and sniffling
+    recordings too narrowly.
+  - A bigger LoRA (layers 10-14, rank 8): fewer false alarms, but 83% on OVS.
+  - Adding the 74 new chewing clips to step 2: chewing got better, but gulping in the OVS video
+    then sounded like chewing (11%). Needs more gulping recordings first.
+
+Training data (none of it is in the repo; robust_v4/get_extra_data.py downloads it)
+  Triggers: Annie's training_data + my_recordings (same as version 3), each 3x: clean, then with
+    a random mic volume, mic tone and background sound mixed in. Seconds that were only
+    background were labeled "not a trigger" (version 3 labeled them as the trigger).
+  Not a trigger: ESC-50 folds 1-3 (everyday sounds, CC BY-NC), FSDKaggle2019 household clips
+    (Freesound, Creative Commons, some NC), Speech Commands words strung into talking
+    (CC BY 4.0), version 3's room tone and cafe file, computer-made hum and fan noise.
+  Kept out for testing: ESC-50 folds 4 (choosing settings) and 5 (final test), held-out
+    household clips and speakers, the OVS videos, my_test, neutral_audio.
+  Some of these sound collections are licensed for non-commercial use only. That's fine for
+  a science fair; a commercial product would need to retrain without them.
 
 Fingerprints (check.py prints these so you know it's this exact model)
-  head.npz             b4a4e3ed493452e69b48eaa51fdacbd3552016bb4979b4e87ee6ae97d95e70a3
-  yamnet_embed.tflite  d1f8953512fab00db79faad87b08136e257506208ab891ea72b61d2881fb1e18
+  yamnet_lora.tflite   61c14f6cc5a11cec8c9d4956eeeb0f7a4e91ff89f6f9abb2c1022a7649a2d7b3
+  trigger_head.npz     af101b90746fb4c324e20b1fd319dd6fb05539e9eb6061b31f0a7cc4deb5b486
+  head.npz             b4a4e3ed493452e69b48eaa51fdacbd3552016bb4979b4e87ee6ae97d95e70a3 (version 3)
+  yamnet_embed.tflite  d1f8953512fab00db79faad87b08136e257506208ab891ea72b61d2881fb1e18 (version 3)
   classes.txt          51d8e71a50426e8ce40c988741bb257e64ade482823248c2b446b938aaa1bc81
+
+To go back to version 3: set "two_step": false in settings.json.

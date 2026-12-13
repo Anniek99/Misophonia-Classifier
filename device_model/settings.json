@@ -19,5 +19,7 @@
     "pen_clicking",
     "sniffling"
   ],
-  "mic_gain_db": 0.0
+  "mic_gain_db": 0.0,
+  "two_step": true,
+  "trigger_threshold": 0.2
 }

@@ -1,6 +1,6 @@
 # TheraPhono: start here
 
-This repo is the whole project, ready to go on the Raspberry Pi. It has the **90% version** of the sound detector (version 3, trained December 11). The old 65% version is not what runs.
+This repo is the whole project, ready to go on the Raspberry Pi. It has **version 4** of the sound detector (trained December 13): the 90%+ version, now trained to know what a trigger is *not*, so everyday sounds and talking stop setting it off. The old 65% version is not what runs. What changed and the test results are in `device_model/MODEL_INFO.txt`.
 
 You don't "flash" these files. Flashing only means putting the Pi's operating system on the SD card. These files get copied onto the Pi from GitHub after it starts up.
 
@@ -34,7 +34,7 @@ bash ~/TheraPhono/install.sh
 It may ask for the Pi password. It installs everything, moves the project to a folder called TheraPhono in your home folder, and then tests itself. At the end you want to see:
 
 ```
-RESULT: everything works, and this is the 90% version.
+RESULT: everything works, and this is version 4 (the robust 90%+ version).
 ```
 
 The test replays the 6 test videos' sound through the same code the glasses use. It should say about 93% heard right.
@@ -72,12 +72,13 @@ The last word must be one of: `wet_chewing`, `gulping`, `fork_scraping`, `pen_cl
 |---|---|
 | `install.sh`, `start.sh`, `check.py` | Install, run, and self-test on the Pi |
 | `detect_live.py` | The detector that runs on the glasses |
-| `device_model/` | The trained 90% model. `MODEL_INFO.txt` inside has the test results |
+| `device_model/` | The trained model (version 4). `MODEL_INFO.txt` inside has the test results |
 | `pavs_videos/` | One calming video per sound (test videos for now) |
 | `make_pi_video.sh` | Makes a real calming video ready for the Pi |
 | `test_clips/` | The sound from the 6 test videos, used by the self-test |
 | `my_recordings/`, `my_test/`, `neutral_audio/` | Your home recordings (training, second test, everyday sound) |
-| `train_device_model.py` | Retrains the 90% model on a laptop. See `HOW_TO_RETRAIN.md` |
+| `train_device_model.py` | Retrains the version 3 part ("which trigger?") on a laptop. See `HOW_TO_RETRAIN.md` |
+| `robust_v4/` | How version 4 was trained (LoRA + the everyday sound collections). See `robust_v4/README.md` |
 | `visualize.py` | The "what it hears" screen for demos and the poster |
 | `fine_tune_yamnet.py`, `run_test.py` and the other scripts | Annie's original experiment (the 65% result), kept for the paper. `README.md` is about this one |
 | `PI_TESTING.md` | For the engineer: options, settings, reaction-time and false-alarm tests |

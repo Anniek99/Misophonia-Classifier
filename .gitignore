@@ -61,3 +61,12 @@ compare_segmented_results.csv
 !tfhub_cache/
 !tfhub_cache/**
 room_tone/
+
+# TheraPhono version 4: downloaded sound collections and training caches (large, licensed)
+extra_data/
+robust_v4/cache/
+robust_v4/runs/
+# links some computers use instead of the real data folders
+training_data
+extra_audio
+OVS Videos

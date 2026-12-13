@@ -123,7 +123,7 @@ def run_file(det, path, save):
         t = end / SR                                 # decision time = end of the window
         shown, avg, p, loud = brain.step(t, x[end - DL.CHUNK:end], x[prev:end])
         prev = end
-        history.append((t, avg, det.classes[int(avg.argmax())], shown or "-"))
+        history.append((t, avg, det.classes[det.decide(avg)], shown or "-"))
     triggers = [c for c in det.classes if c in det.triggers]
     fig, img, bars, lines, banner = build_figure(det.classes, triggers)
     fps = 10
@@ -178,7 +178,7 @@ def run_live(det, mic):
                 continue
             t = time.time() - start
             shown, avg, p, loud = brain.step(t, a[-DL.CHUNK:], new)
-            history.append((t, avg, det.classes[int(avg.argmax())], shown or "-"))
+            history.append((t, avg, det.classes[det.decide(avg)], shown or "-"))
 
     triggers = [c for c in det.classes if c in det.triggers]
     fig, img, bars, lines, banner = build_figure(det.classes, triggers)
