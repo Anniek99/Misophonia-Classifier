@@ -71,7 +71,16 @@ def load_interpreter(path):
 
 
 class Detector:
-    """YAMNet (.tflite) + the trained classifier: 0.975 s of audio in, one score per sound out."""
+    """0.975 s of audio in, one score per sound out.
+
+    Version 3: YAMNet (.tflite) + one classifier (head.npz).
+    Version 4 (when yamnet_lora.tflite and trigger_head.npz are in device_model/): two steps.
+      Step 1 "is this a trigger at all?": YAMNet post-trained with LoRA + trigger_head.npz.
+              It learned from thousands of everyday sounds what a trigger is NOT.
+      Step 2 "which trigger?": the version 3 YAMNet + head.npz, unchanged.
+    The scores still add up to 1: the trigger scores add up to step 1's answer, split between
+    the five triggers the way step 2 splits them. A trigger is heard when the trigger scores add
+    up to at least trigger_threshold (settings.json)."""
     def __init__(self, model_dir=MODEL_DIR):
         self.it = load_interpreter(os.path.join(model_dir, "yamnet_embed.tflite"))
         self.inp = self.it.get_input_details()[0]["index"]
@@ -82,14 +91,55 @@ class Detector:
         self.classes = open(os.path.join(model_dir, "classes.txt")).read().split()
         self.settings = json.load(open(os.path.join(model_dir, "settings.json")))
         self.triggers = set(self.settings["triggers"])
+        self.trig_idx = [i for i, c in enumerate(self.classes) if c in self.triggers]
+        self.rest_idx = [i for i in range(len(self.classes)) if i not in self.trig_idx]
+        lora = os.path.join(model_dir, "yamnet_lora.tflite")
+        th = os.path.join(model_dir, "trigger_head.npz")
+        self.two_step = (os.path.exists(lora) and os.path.exists(th)
+                         and self.settings.get("two_step", True))
+        self.threshold = None
+        if self.two_step:
+            self.it2 = load_interpreter(lora)
+            self.inp2 = self.it2.get_input_details()[0]["index"]
+            self.out2 = self.it2.get_output_details()[0]["index"]
+            t = np.load(th)
+            self.t_mean, self.t_scale = t["mean"], t["scale"]
+            self.t_coef, self.t_bias = t["coef"], t["intercept"]
+            self.threshold = float(self.settings.get("trigger_threshold", 0.2))
 
-    def scores(self, chunk):
-        self.it.set_tensor(self.inp, chunk.astype(np.float32))
-        self.it.invoke()
-        e = self.it.get_tensor(self.out)
-        z = ((e - self.mean) / self.scale) @ self.coef.T + self.bias
+    @staticmethod
+    def _softmax(z):
         z = np.exp(z - z.max())
         return z / z.sum()
+
+    def scores(self, chunk):
+        chunk = chunk.astype(np.float32)
+        self.it.set_tensor(self.inp, chunk)
+        self.it.invoke()
+        e = self.it.get_tensor(self.out)
+        p = self._softmax(((e - self.mean) / self.scale) @ self.coef.T + self.bias)
+        if not self.two_step:
+            return p
+        self.it2.set_tensor(self.inp2, chunk)
+        self.it2.invoke()
+        e2 = self.it2.get_tensor(self.out2)
+        q = self._softmax(((e2 - self.t_mean) / self.t_scale) @ self.t_coef.T + self.t_bias)
+        out = np.zeros_like(p)
+        share = p[self.trig_idx] / max(float(p[self.trig_idx].sum()), 1e-9)
+        out[self.trig_idx] = float(q[self.trig_idx].sum()) * share
+        out[self.rest_idx] = q[self.rest_idx]
+        return out
+
+    def trigger_total(self, v):
+        return float(v[self.trig_idx].sum())
+
+    def decide(self, v):
+        """The sound it hears, from a set of scores (one guess or an average)."""
+        if self.threshold is None:
+            return int(v.argmax())
+        if self.trigger_total(v) >= self.threshold:
+            return self.trig_idx[int(np.argmax(v[self.trig_idx]))]
+        return self.rest_idx[int(np.argmax(v[self.rest_idx]))]
 
 
 class Brain:
@@ -127,14 +177,15 @@ class Brain:
         while self.hist and self.hist[0][0] - WIN_SEC < t_end - self.span - 1e-6:
             self.hist.popleft()
         avg = np.mean([h[1] for h in self.hist], axis=0)
-        a, one = int(avg.argmax()), int(p.argmax())
+        a, one = self.det.decide(avg), self.det.decide(p)
+        sure = self.det.trigger_total(p) if self.det.threshold is not None else p[one]
         loud = self._loud()
         if self.paused:
             self.shown = None
         elif self.shown is None:
             if a in self.active and loud:
                 self.shown = a
-            elif one in self.active and p[one] >= self.quick and loud:
+            elif one in self.active and sure >= self.quick and loud:
                 self.shown = one
             if self.shown is not None:
                 self.last_trigger = t_end
@@ -261,7 +312,7 @@ def run(brain, chunks, player, log_rows, t0, quiet_print=False):
         ms = (time.perf_counter() - start) * 1000
         sent = time.perf_counter()
         player.show(label)
-        heard = brain.det.classes[int(avg.argmax())]
+        heard = brain.det.classes[brain.det.decide(avg)]
         decisions.append((t, label, heard, ms))
         if not quiet_print:
             pause = "  [paused]" if brain.paused else ""

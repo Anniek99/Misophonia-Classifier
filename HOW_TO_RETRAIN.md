@@ -1,4 +1,6 @@
-# Retraining the 90% model (on a laptop)
+# Retraining (on a laptop)
+
+**Version 4 note:** this page retrains the version 3 classifier, which version 4 still uses for step 2 ("which trigger?"). To retrain step 1 ("is it a trigger at all?", the LoRA part), see `robust_v4/README.md`. If you retrain here, keep `yamnet_lora.tflite` and `trigger_head.npz` in `device_model/`.
 
 You only need this to add new recordings and train again. The trained model is already in `device_model/`.
 

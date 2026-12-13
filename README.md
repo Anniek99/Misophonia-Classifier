@@ -1,6 +1,6 @@
 # TheraPhono: misophonia trigger sound detector
 
-**Update, December 2026:** the 90% version that runs on the glasses is in this repo too. To put it on the Raspberry Pi, see [START_HERE.md](START_HERE.md). To retrain it, see [HOW_TO_RETRAIN.md](HOW_TO_RETRAIN.md). The rest of this page describes the original experiment (65.5%), which is still here as the starting point.
+**Update, December 13, 2026:** version 4 of the detector is here. It adds a LoRA-trained "is this a trigger at all?" step that learned from thousands of everyday sounds, so it stops calling everything a trigger (see `device_model/MODEL_INFO.txt` and `robust_v4/README.md`). The version that runs on the glasses is in this repo too. To put it on the Raspberry Pi, see [START_HERE.md](START_HERE.md). To retrain it, see [HOW_TO_RETRAIN.md](HOW_TO_RETRAIN.md). The rest of this page describes the original experiment (65.5%), which is still here as the starting point.
 
 TheraPhono is a wearable that listens for a misophonia trigger sound and shows a matching harmless video (a PAVS). This repo is the sound detector. It labels each one-second piece of audio as one of five trigger sounds, speech, or other.
 
