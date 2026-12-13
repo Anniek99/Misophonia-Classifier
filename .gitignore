@@ -43,3 +43,21 @@ compare_*_results.csv
 compare_segmented_results.csv
 *.png
 *.ipynb
+
+# TheraPhono version 3: these folders ARE kept in the repo on purpose.
+# They're small and needed to run the glasses or retrain the 90% model.
+!device_model/
+!device_model/**
+!pavs_videos/
+!pavs_videos/**
+!test_clips/
+!test_clips/**
+!my_recordings/
+!my_recordings/**
+!my_test/
+!my_test/**
+!neutral_audio/
+!neutral_audio/**
+!tfhub_cache/
+!tfhub_cache/**
+room_tone/
