@@ -1,0 +1,23 @@
+{
+  "triggers": [
+    "wet_chewing",
+    "gulping",
+    "fork_scraping",
+    "pen_clicking",
+    "sniffling"
+  ],
+  "target_p95_db": -22.0,
+  "hop_sec": 0.24,
+  "span_sec": 2.88,
+  "quick_start": 0.8,
+  "gate_margin_db": 10.0,
+  "hold_sec": 2.0,
+  "active_triggers": [
+    "wet_chewing",
+    "gulping",
+    "fork_scraping",
+    "pen_clicking",
+    "sniffling"
+  ],
+  "mic_gain_db": 0.0
+}

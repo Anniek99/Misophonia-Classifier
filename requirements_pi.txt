@@ -1,0 +1,5 @@
+# What the glasses need on the Raspberry Pi (much smaller than requirements.txt,
+# which is for training on a laptop). install.sh installs these.
+numpy
+sounddevice
+ai-edge-litert==2.4.1

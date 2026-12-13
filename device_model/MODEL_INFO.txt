@@ -1,0 +1,27 @@
+TheraPhono sound detector, version 3 (the 90% version)
+Trained: December 11, 2026
+
+How it was trained
+  YAMNet (Google's sound model, unchanged) turns each second of audio into 1024 numbers.
+  A small classifier (logistic regression) was trained on those numbers using:
+    - Annie's training clips (training_data from the data zip)
+    - 30 made-up quiet room-noise clips, labeled "other"
+    - the home recordings in my_recordings/ (chewing, pen clicking, fork scraping),
+      with their silent gaps cut out automatically
+  The device decides from about 3 seconds of sound (5 one-second guesses averaged).
+
+Test results (on audio it never trained on)
+  The 6 OVS test videos:            91.5% right with 3-second decisions (70.9% with 1-second guesses)
+  Home recordings in my_test/:      93.8% right with 3-second decisions
+  Made-up quiet room noise:         0% false alarms
+  Real quiet-room recordings:       still some false starts (about 3 per minute with the loudness
+                                    check on). More everyday background recordings would fix this.
+  The old version (before December 10) got about 65% on the same OVS test.
+
+Per sound, OVS test videos, 3-second decisions
+  chewing 94%, gulping 96%, sniffling 96%, pen clicking 96%, fork scraping 69%
+
+Fingerprints (check.py prints these so you know it's this exact model)
+  head.npz             b4a4e3ed493452e69b48eaa51fdacbd3552016bb4979b4e87ee6ae97d95e70a3
+  yamnet_embed.tflite  d1f8953512fab00db79faad87b08136e257506208ab891ea72b61d2881fb1e18
+  classes.txt          51d8e71a50426e8ce40c988741bb257e64ade482823248c2b446b938aaa1bc81
