@@ -60,7 +60,8 @@ It ends by printing when the picture really starts in each file. You want **OK**
 **4. Glasses and sound.**
 - Plug the glasses into the laptop's USB-C. Press **Windows key + P** and pick **Extend**.
 - Use **wired headphones**, not Bluetooth. Bluetooth adds a delay of a few tenths of a second to the sound, which would wreck the timing.
-- Check the sound: `.venv\Scripts\python experiment\run_session.py --demo`. It plays each sound once, in sync. The video should fill the glasses and the sound should be in the headphones. If the video shows on the laptop screen, add `--screen 0` or `--screen 2` to every command.
+- Find the glasses: `.venv\Scripts\python experiment\run_session.py --which-screen`. Every screen shows a big number; type the one you see in the glasses. It's saved, so every command after that uses it.
+- Check the sound: `.venv\Scripts\python experiment\run_session.py --demo`. It plays each sound once, in sync. The video should fill the glasses and the sound should be in the headphones. Set the volume while gulping plays, since it's the loudest.
 - Pick one volume that's clearly audible but not painful, and **use the same volume for everyone**. The session asks for the number and saves it.
 
 **5. Dry run.** Do one full session on yourself with a code starting with TEST, like `--participant TEST1`. Test codes are never counted in the results.

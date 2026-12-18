@@ -4,9 +4,11 @@ run_session.py  --  runs one participant's session: 2 practice rounds, then 16 s
     python experiment/run_session.py --participant P01            the real session
     python experiment/run_session.py --participant P01 --resume   finish a session that was stopped
     python experiment/run_session.py --demo                       play each sound once to check the setup
+    python experiment/run_session.py --which-screen               find which screen number is the glasses
 
 What it does:
-  - Puts a black, full-screen window on the glasses (screen 1 by default, --screen to change).
+  - Puts a black, full-screen window on the glasses. The screen number comes from --which-screen
+    (saved in experiment/glasses_screen.txt), or --screen to set it by hand.
   - Plays each round's file there. Sound and picture are in one file, so they stay locked together.
   - After each round, asks for two ratings from 0 to 10: distress, then body sensations.
   - Rests at least 10 seconds between rounds.
@@ -42,15 +44,55 @@ DATA = os.path.join(HERE, "data")
 BLACK = "av://lavfi:color=c=black:s={}x{}:r={}:d=36000".format(*C.VIDEO_SIZE, C.FPS)
 FIELDS = ["participant", "round", "practice", "sound", "condition", "delay_ms", "file",
           "distress", "body", "started_at", "computer_volume", "note"]
+SCREEN_FILE = os.path.join(HERE, "glasses_screen.txt")
+
+
+def find_mpv():
+    mpv = shutil.which("mpv")
+    if not mpv:
+        sys.exit("The video player (mpv) isn't installed. Windows: winget install -e --id mpv-player.mpv-CI.MSVC"
+                 "   (then close and reopen the terminal)")
+    return mpv
+
+
+def saved_screen():
+    try:
+        with open(SCREEN_FILE) as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return 1
+
+
+def which_screen():
+    """Show a big number on every screen; the number in the glasses is the one to use."""
+    mpv = find_mpv()
+    procs = []
+    for i in range(5):
+        procs.append(subprocess.Popen(
+            [mpv, f"--screen={i}", f"--fs-screen={i}", "--fs", "--no-audio", "--loop-file=inf",
+             "--no-input-default-bindings", "--really-quiet", "--osd-level=1", "--osd-font-size=140",
+             "--osd-duration=600000", f"--osd-msg1=Screen {i}", f"--title=Screen {i}",
+             "av://lavfi:color=c=0x1d4e5f:s=1280x720:r=30:d=600"]))
+    print("Every screen now shows a big 'Screen' number (the laptop may show a few stacked on top of each other).")
+    print("Look in the glasses.\n")
+    answer = ""
+    try:
+        while not answer.isdigit():
+            answer = input("Which number do you see in the glasses? ").strip()
+    finally:
+        for p in procs:
+            p.terminate()
+    with open(SCREEN_FILE, "w") as f:
+        f.write(answer)
+    print(f"\nSaved: the glasses are screen {answer}. Every command will use it from now on.")
+    print("If the glasses showed nothing at all: press Windows key + P, pick Extend, and try again.")
 
 
 class Glasses:
     """One mpv window, full screen on the glasses, black between rounds."""
 
     def __init__(self, screen):
-        mpv = shutil.which("mpv")
-        if not mpv:
-            sys.exit("The video player (mpv) isn't installed. Windows: winget install -e --id mpv-player.mpv-CI.MSVC")
+        mpv = find_mpv()
         listing = subprocess.run([mpv, "--list-options"], capture_output=True, text=True, errors="replace").stdout
         opts = {line.split()[0] for line in listing.splitlines() if line.strip().startswith("--")}
         if os.name == "nt":
@@ -146,10 +188,17 @@ def rest(seconds):
 def main():
     ap = argparse.ArgumentParser(description="Run one TheraPhono study session.")
     ap.add_argument("--participant", help="code like P01 (never a name)")
-    ap.add_argument("--screen", type=int, default=1, help="which screen is the glasses (0, 1, 2...)")
+    ap.add_argument("--screen", type=int, default=None, help="which screen is the glasses (0, 1, 2...)")
     ap.add_argument("--resume", action="store_true", help="continue a session that was stopped")
     ap.add_argument("--demo", action="store_true", help="play each sound in sync once, save nothing")
+    ap.add_argument("--which-screen", action="store_true", help="find and save the glasses' screen number")
     args = ap.parse_args()
+
+    if args.which_screen:
+        which_screen()
+        return
+    if args.screen is None:
+        args.screen = saved_screen()
 
     manifest_path = os.path.join(TRIALS, "manifest.json")
     if not os.path.exists(manifest_path):
