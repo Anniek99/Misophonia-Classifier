@@ -61,3 +61,10 @@ compare_segmented_results.csv
 !tfhub_cache/
 !tfhub_cache/**
 room_tone/
+
+# Human study: participant answers and results stay on the laptop (consent form promise),
+# and the database videos and round videos are downloaded/made by each user.
+experiment/data/
+experiment/results/
+experiment/videos/
+experiment/trials/
