@@ -143,6 +143,8 @@ def main():
     ap.add_argument("--videos", default=os.path.join(HERE, "videos"), help="where the database videos are")
     ap.add_argument("--out", default=os.path.join(HERE, "trials"))
     ap.add_argument("--suffix", default="P", help=argparse.SUPPRESS)   # P = calming video (for tests: O)
+    ap.add_argument("--only", nargs="+", metavar="NAME",
+                    help="remake just these sounds (e.g. chewing practice); the others are kept")
     args = ap.parse_args()
 
     ffmpeg = find_ffmpeg()
@@ -150,6 +152,11 @@ def main():
     os.makedirs(args.videos, exist_ok=True)
     needed = dict(C.SOUNDS)
     needed["practice"] = C.PRACTICE
+    if args.only:
+        unknown = [n for n in args.only if n not in needed]
+        if unknown:
+            sys.exit(f"Unknown name(s): {', '.join(unknown)}. Choose from: {', '.join(needed)}")
+        needed = {n: v for n, v in needed.items() if n in args.only}
     sources, missing = {}, []
     for name, vid in needed.items():
         src = find_source(args.videos, vid, args.suffix)
@@ -168,8 +175,13 @@ def main():
         for cond, delay in C.CONDITIONS.items():
             jobs.append((name, cond, delay))
     jobs += [("practice", "alone", None), ("practice", "sync", 0)]
+    jobs = [j for j in jobs if j[0] in needed]
 
+    manifest_path = os.path.join(args.out, "manifest.json")
     manifest = {"lead_sec": C.LEAD_SEC, "tail_sec": C.TAIL_SEC, "fps": C.FPS, "trials": {}}
+    if args.only and os.path.exists(manifest_path):
+        with open(manifest_path) as f:
+            manifest["trials"] = json.load(f).get("trials", {})      # keep the sounds not remade
     info = {}
     print("Making the round videos (a few minutes)...\n")
     print(f"{'file':<26}{'picture starts after sound':>28}   check")
@@ -204,13 +216,18 @@ def main():
             "ok": bool(ok),
         }
 
-    with open(os.path.join(args.out, "manifest.json"), "w") as f:
-        json.dump(manifest, f, indent=2)
+        with open(manifest_path, "w") as f:                       # saved after every file
+            json.dump(manifest, f, indent=2)
+
+    all_jobs = [f"{s}/{c}" for s in C.SOUNDS for c in C.CONDITIONS] + ["practice/alone", "practice/sync"]
+    not_made = [k for k in all_jobs if k not in manifest["trials"]]
     bad = [k for k, t in manifest["trials"].items() if not t["ok"]]
     print()
     if bad:
         print("Some files need a look (play them and watch when the picture starts):", ", ".join(bad))
-    else:
+    if not_made:
+        print("Still to make:", ", ".join(sorted({k.split('/')[0] for k in not_made})))
+    elif not bad:
         print("All rounds made, and every picture starts within one video frame of the plan.")
     print("Saved in", args.out)
 
