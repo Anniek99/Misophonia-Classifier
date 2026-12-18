@@ -68,6 +68,20 @@ It ends by printing when the picture really starts in each file. You want **OK**
 
 ---
 
+## On a Chromebook, or any computer with Chrome (no installing)
+
+If the Windows computer won't show the glasses, use any computer whose USB-C port sends video (almost every Chromebook does).
+
+1. On the computer that has the round videos, run `python experiment\build_web.py`. It makes `experiment\TheraPhono-Study.zip` (about 100 MB): one web page plus the round videos.
+2. Get the zip onto the Chromebook (USB stick, Google Drive, or download it from the Claude chat), open it in the Files app, and copy the **TheraPhono-Study** folder into **My files > Downloads**.
+3. Plug in the glasses and wired headphones. In **Settings > Device > Displays**, tick **Mirror built-in display**, so the glasses show exactly what the screen shows.
+4. Open the folder and double-click **index.html**. It opens in Chrome.
+5. Do the demo once, then type the code (P01) and the volume number and press Start. Everything else works like the Windows version: Enter to play, type the two numbers, **s** to stop, same code again to finish a stopped session.
+
+At the end it downloads **P01.csv** into Downloads. It also keeps a backup copy in the browser, and the "Download saved answers" button gets it back. Put all the CSV files into `experiment\data\` on the Windows computer and run `analyze.py` there. The rounds, the order for each code and the answer file are identical to the Windows version.
+
+---
+
 ## Running a session
 
 ```

@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TheraPhono study</title>
+<style>
+  :root { --bg: #000; --ink: #f2f2f2; --ink2: #9a9a9a; --accent: #4ea1ff; --warn: #ffb35c; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+               font: 18px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .screen { display: none; position: fixed; inset: 0; align-items: center; justify-content: center;
+            flex-direction: column; text-align: center; padding: 16px; box-sizing: border-box; }
+  .screen.on { display: flex; }
+  #setup { display: none; position: static; max-width: 760px; margin: 0 auto; text-align: left;
+           align-items: stretch; padding: 32px 16px; }
+  #setup.on { display: block; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: var(--ink2); margin: 0 0 24px; }
+  label { display: block; margin: 16px 0 6px; color: var(--ink2); }
+  input[type=text] { font-size: 22px; padding: 10px 12px; width: 220px; background: #111; color: var(--ink);
+                     border: 1px solid #444; border-radius: 6px; }
+  button { font-size: 18px; padding: 12px 18px; margin: 18px 10px 0 0; border-radius: 8px; border: 0;
+           background: var(--accent); color: #000; cursor: pointer; }
+  button.ghost { background: #222; color: var(--ink); border: 1px solid #444; }
+  .note { background: #111; border: 1px solid #333; border-radius: 8px; padding: 12px 16px; margin-top: 24px;
+          color: #cfcfcf; }
+  .note b { color: var(--ink); }
+  #msg { color: var(--warn); margin-top: 14px; min-height: 1.4em; }
+  .big { font-size: 34px; margin: 0 0 12px; }
+  .small { color: var(--ink2); font-size: 18px; }
+  #rateInput { font-size: 64px; width: 150px; text-align: center; background: #111; color: var(--ink);
+               border: 2px solid #555; border-radius: 10px; margin: 12px 0; }
+  video { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000;
+          display: none; }
+  video.on { display: block; }
+  body.playing { cursor: none; }
+</style>
+</head>
+<body>
+
+<div id="setup" class="on">
+  <h1>TheraPhono study</h1>
+  <p class="sub">Each person: 2 practice rounds, then 16 rounds with two ratings each. About 15 minutes.</p>
+
+  <div class="note">
+    <b>Before each session:</b> glasses plugged in and showing the same picture as this screen
+    (Settings &gt; Device &gt; Displays &gt; Mirror built-in display), <b>wired</b> headphones (not Bluetooth),
+    volume at the same number as every other session. Do the demo once to check.
+  </div>
+
+  <label for="code">Participant code (P01, P02... never a name. TEST codes are never counted)</label>
+  <input id="code" type="text" autocomplete="off" spellcheck="false" placeholder="P01">
+
+  <label for="vol">Computer volume level (the number you use for everyone)</label>
+  <input id="vol" type="text" autocomplete="off" placeholder="e.g. 40">
+
+  <div>
+    <button id="startBtn">Start session</button>
+    <button id="demoBtn" class="ghost">Demo: each sound once</button>
+    <button id="saveBtn" class="ghost">Download saved answers</button>
+  </div>
+  <div id="msg"></div>
+
+  <div class="note">
+    <b>Read to the participant:</b> "You will hear 18 short sounds, about 15 seconds each. Sometimes a video
+    plays in the glasses, sometimes they stay dark. After each one, tell me two numbers from 0 to 10: how
+    much distress you felt, and how strong your body sensations were. 0 means none, 10 means the most you
+    can imagine. You can stop at any time, for any reason."
+  </div>
+  <div class="note">
+    <b>During the session:</b> press <b>Enter</b> to play each round. Type the numbers the person says and
+    press Enter. Type <b>s</b> instead of a number to stop. Answers save after every round and download as a
+    file at the end (P01.csv in Downloads). To finish a stopped session, type the same code and press Start.
+  </div>
+</div>
+
+<div id="ready" class="screen">
+  <p class="big" id="readyTitle"></p>
+  <p class="small">Press Enter to play</p>
+</div>
+
+<div id="rate" class="screen">
+  <p class="big" id="rateTitle"></p>
+  <input id="rateInput" type="text" inputmode="numeric" autocomplete="off" maxlength="2">
+  <p class="small">0 to 10, then Enter &nbsp;·&nbsp; s to stop</p>
+  <p class="small" id="rateMsg" style="color:var(--warn)"></p>
+</div>
+
+<div id="rest" class="screen">
+  <p class="big" id="restText"></p>
+</div>
+
+<div id="done" class="screen">
+  <p class="big" id="doneTitle"></p>
+  <p class="small" id="doneText"></p>
+  <div><button id="againBtn" class="ghost">Download answers again</button>
+       <button id="homeBtn" class="ghost">Back to start</button></div>
+</div>
+
+<video id="vid" preload="auto" playsinline></video>
+
+<script>
+const DATA = /*DATA*/null;
+const FIELDS = ["participant", "round", "practice", "sound", "condition", "delay_ms", "file",
+                "distress", "body", "started_at", "computer_volume", "note"];
+const $ = id => document.getElementById(id);
+const vid = $("vid");
+let state = null;     // the running session
+
+function show(id) {
+  for (const s of ["setup", "ready", "rate", "rest", "done"]) $(s).classList.toggle("on", s === id);
+  vid.classList.toggle("on", id === "play");
+  document.body.classList.toggle("playing", id === "play");
+}
+
+function storageKey(code) { return "theraphono-study:" + code; }
+function loadRows(code) {
+  try { return JSON.parse(localStorage.getItem(storageKey(code)) || "[]"); } catch (e) { return []; }
+}
+function saveRows(code, rows) {
+  try { localStorage.setItem(storageKey(code), JSON.stringify(rows)); return true; } catch (e) { return false; }
+}
+
+function csvOf(rows) {
+  const esc = v => { v = v === null || v === undefined ? "" : String(v);
+                     return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  return [FIELDS.join(",")].concat(rows.map(r => FIELDS.map(f => esc(r[f])).join(","))).join("\r\n") + "\r\n";
+}
+function download(code, rows) {
+  const blob = new Blob([csvOf(rows)], {type: "text/csv"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = code + ".csv";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+// Same order as run_session.py for the codes listed in DATA; any other code gets its own fixed shuffle.
+function hashCode(s) { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function roundOrder(code) {
+  if (DATA.orders[code]) return DATA.orders[code];
+  const rnd = mulberry32(hashCode(code));
+  const all = [];
+  for (const s of DATA.sounds) for (const c of DATA.conditions) all.push([s, c]);
+  while (true) {
+    for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+    let ok = true;
+    for (let i = 0; i + 1 < all.length; i++) if (all[i][0] === all[i + 1][0]) { ok = false; break; }
+    if (ok) return all.map(x => x.slice());
+  }
+}
+
+function trial(sound, cond) { return DATA.trials[sound + "/" + cond]; }
+
+function fullscreen() {
+  const el = document.documentElement;
+  if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {});
+}
+
+function buildPlan(code) {
+  const plan = [["yes", 1, "practice", "alone"], ["yes", 2, "practice", "sync"]];
+  roundOrder(code).forEach(([s, c], i) => plan.push(["no", i + 1, s, c]));
+  return plan;
+}
+
+function nextIndex() {
+  const done = new Set(state.rows.filter(r => r.distress !== "" && r.body !== "")
+                              .map(r => r.practice + "/" + r.round));
+  for (let i = 0; i < state.plan.length; i++) {
+    const [p, r] = state.plan[i];
+    if (!done.has(p + "/" + r)) return i;
+  }
+  return -1;
+}
+
+function loadVideo(sound, cond) {
+  const t = trial(sound, cond);
+  vid.src = "trials/" + t.file;
+  vid.load();
+  return t;
+}
+
+function goReady() {
+  const i = nextIndex();
+  if (i < 0) return finish(false);
+  state.i = i;
+  const [p, r, s, c] = state.plan[i];
+  if (p === "no" && r === 1 && !state.toldPracticeOver) {
+    state.toldPracticeOver = true;
+    if (state.plan.slice(0, i).some(x => x[0] === "yes")) {
+      $("readyTitle").textContent = "Practice is over. Any questions?";
+      state.mode = "practiceOver";
+      show("ready");
+      return;
+    }
+  }
+  state.mode = "ready";
+  state.trial = loadVideo(s, c);
+  $("readyTitle").textContent = p === "yes" ? `Practice ${r} of 2` : `Round ${r} of 16`;
+  show("ready");
+}
+
+function play() {
+  state.mode = "playing";
+  state.startedAt = new Date().toISOString().slice(0, 19);
+  show("play");
+  let finished = false;
+  const end = () => { if (finished) return; finished = true; clearTimeout(state.guard); vid.onended = null;
+                      vid.pause(); askRating("distress"); };
+  vid.onended = end;
+  state.guard = setTimeout(end, (state.trial.length_sec + 4) * 1000);   // never get stuck
+  vid.currentTime = 0;
+  vid.play().catch(err => { finished = true; clearTimeout(state.guard);
+    showMsgOnReady("The video didn't play (" + err.name + "). Press Enter to try again."); });
+}
+
+function showMsgOnReady(text) { state.mode = "ready"; $("readyTitle").textContent = text; show("ready"); }
+
+function askRating(which) {
+  state.mode = "rate-" + which;
+  $("rateTitle").textContent = which === "distress" ? "Distress" : "Body sensations";
+  $("rateInput").value = "";
+  $("rateMsg").textContent = "";
+  show("rate");
+  $("rateInput").focus();
+}
+
+function record(distress, body, stopped) {
+  const [p, r, s, c] = state.plan[state.i];
+  state.rows.push({participant: state.code, round: r, practice: p, sound: s, condition: c,
+                   delay_ms: DATA.delays[c] === null ? "" : DATA.delays[c], file: state.trial.file,
+                   distress: stopped ? "" : distress, body: stopped ? "" : body,
+                   started_at: state.startedAt, computer_volume: state.volume,
+                   note: stopped ? "stopped here" : ""});
+  state.saved = saveRows(state.code, state.rows);
+}
+
+function rateEntered() {
+  const v = $("rateInput").value.trim().toLowerCase();
+  if (v === "s") {
+    record(state.distress ?? "", "", true);
+    return finish(true);
+  }
+  if (!/^\d{1,2}$/.test(v) || +v > 10) { $("rateMsg").textContent = "Type a whole number from 0 to 10."; return; }
+  if (state.mode === "rate-distress") { state.distress = +v; return askRating("body"); }
+  record(state.distress, +v, false);
+  state.distress = null;
+  rest();
+}
+
+function rest() {
+  if (nextIndex() < 0) return finish(false);
+  state.mode = "rest";
+  let left = DATA.break_sec;
+  show("rest");
+  const tick = () => {
+    if (left <= 0) { goReady(); return; }
+    $("restText").textContent = `Rest ${left} s`;
+    left -= 1;
+    state.restTimer = setTimeout(tick, 1000);
+  };
+  tick();
+}
+
+function finish(stopped) {
+  state.mode = "done";
+  clearTimeout(state.restTimer);
+  vid.removeAttribute("src"); vid.load();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  download(state.code, state.rows);
+  $("doneTitle").textContent = stopped ? "Session stopped" : "All done. Thank you!";
+  $("doneText").textContent = (stopped
+      ? `Answers so far are saved. To finish later, type ${state.code} again and press Start. `
+      : "") + `The answers downloaded as ${state.code}.csv (check the Downloads folder).` +
+      (state.saved === false ? " Warning: this browser couldn't keep a backup copy, so keep that file safe." : "");
+  show("done");
+}
+
+function demo() {
+  state = {demo: true, i: 0, mode: "ready"};
+  fullscreen();
+  demoNext();
+}
+function demoNext() {
+  if (state.i >= DATA.sounds.length) { state = null; show("setup"); return; }
+  const s = DATA.sounds[state.i];
+  state.trial = loadVideo(s, "sync");
+  state.mode = "ready";
+  $("readyTitle").textContent = `Demo: ${s.replace("_", " ")} (in sync)`;
+  show("ready");
+}
+function demoPlay() {
+  state.mode = "playing";
+  show("play");
+  let finished = false;
+  const end = () => { if (finished) return; finished = true; clearTimeout(state.guard); vid.onended = null;
+                      state.i += 1; demoNext(); };
+  vid.onended = end;
+  state.guard = setTimeout(end, (state.trial.length_sec + 4) * 1000);
+  vid.currentTime = 0;
+  vid.play().catch(err => { finished = true; clearTimeout(state.guard);
+    showMsgOnReady("The video didn't play (" + err.name + "). Press Enter to try again."); });
+}
+
+function start() {
+  const code = $("code").value.trim().toUpperCase();
+  const volume = $("vol").value.trim();
+  if (!/^[A-Z0-9-]{1,10}$/.test(code)) { $("msg").textContent = "Type a code like P01 (letters and numbers only)."; return; }
+  if (!volume) { $("msg").textContent = "Type the volume number too, so it's saved with the answers."; return; }
+  const rows = loadRows(code);
+  state = {code, volume, rows, plan: buildPlan(code), toldPracticeOver: false};
+  if (nextIndex() < 0) { $("msg").textContent = `${code} already finished all rounds. Use a new code for a new person.`; state = null; return; }
+  $("msg").textContent = "";
+  fullscreen();
+  goReady();
+}
+
+$("startBtn").onclick = start;
+$("demoBtn").onclick = demo;
+$("saveBtn").onclick = () => {
+  const code = $("code").value.trim().toUpperCase();
+  const rows = loadRows(code);
+  if (!code || !rows.length) { $("msg").textContent = "Type a participant code that has saved answers first."; return; }
+  download(code, rows);
+};
+$("againBtn").onclick = () => state && state.rows && download(state.code, state.rows);
+$("homeBtn").onclick = () => { state = null; $("code").value = ""; show("setup"); };
+
+document.addEventListener("keydown", e => {
+  if (!state) return;
+  const rating = state.mode && state.mode.startsWith("rate");
+  if (rating && document.activeElement !== $("rateInput") && /^[0-9sS]$/.test(e.key)) {
+    $("rateInput").value += e.key;          // typed before the box had focus: keep it anyway
+    $("rateInput").focus();
+    e.preventDefault();
+    return;
+  }
+  if (e.key === "f" && state.mode && !rating) { fullscreen(); return; }
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  if (state.demo) { if (state.mode === "ready") demoPlay(); return; }
+  if (state.mode === "practiceOver") { state.mode = "x"; goReady(); return; }
+  if (state.mode === "ready") { play(); return; }
+  if (state.mode && state.mode.startsWith("rate")) { rateEntered(); return; }
+});
+</script>
+</body>
+</html>
